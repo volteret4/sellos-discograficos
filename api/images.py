@@ -105,7 +105,7 @@ def _lastfm_artist_image(name: str) -> str | None:
         return None
     try:
         resp = requests.get(
-            "https://ws.audioscrobbler.com/2.0/",
+            os.environ.get("LASTFM_API_URL", "http://192.168.1.133:8770/2.0/"),
             params={
                 "method": "artist.getinfo",
                 "artist": name,
