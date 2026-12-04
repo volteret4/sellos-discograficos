@@ -75,12 +75,12 @@ exportados (ver `.env.example`).
 ## Despliegue como submodule de tumtumpa
 
 ```bash
-# En el servidor, dentro de ~/contenedores/repeat-one
+# En el servidor, dentro de ~/contenedores/tumtumpa
 git submodule add https://github.com/volteret4/sellos-discograficos.git services/sellos-discograficos
 
 # Copiar la BD actualizada desde este portátil (repetir para refrescar datos)
 rsync -avz ~/gits/pollo/music-fuzzy/db/sqlite/musica_local.sqlite \
-  pepecono:~/contenedores/repeat-one/services/sellos-discograficos/musica_local.sqlite
+  pepecono:~/contenedores/tumtumpa/services/sellos-discograficos/musica_local.sqlite
 
 scripts/up.sh --profile sellos_discograficos up -d --build
 # abre http://<servidor>:8758
