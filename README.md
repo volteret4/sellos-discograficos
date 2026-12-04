@@ -13,7 +13,7 @@ Discogs/MusicBrainz/Last.fm/Wikipedia, créditos...). Al pulsar un disco, si
 no coincide con el filtro activo, se salta automáticamente a su propio
 sello/productor/master, manteniendo el artista seleccionado.
 
-Mismo patrón que `mixxx_info` dentro de [repeat-one/tumtumpa](https://github.com/volteret4):
+Mismo patrón que `mixxx_info` dentro de [tumtumpa](https://github.com/volteret4/tumtumpa):
 API en FastAPI + web en React/Vite servida por nginx, cada una en su propio
 contenedor.
 
@@ -72,7 +72,7 @@ npm run dev
 `DISCOGS_TOKEN` / `LASTFM_API_KEY` se leen del entorno si ya los tienes
 exportados (ver `.env.example`).
 
-## Despliegue como submodule de repeat-one/tumtumpa
+## Despliegue como submodule de tumtumpa
 
 ```bash
 # En el servidor, dentro de ~/contenedores/repeat-one

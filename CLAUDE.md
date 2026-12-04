@@ -69,7 +69,7 @@ servidor son máquinas distintas.
 
 ## Convenciones
 
-Sigue el patrón de `mixxx_info` (otro submodule de `repeat-one/tumtumpa`):
+Sigue el patrón de `mixxx_info` (otro submodule de `tumtumpa`):
 misma estructura API+web, mismo estilo Tailwind (`zinc` dark theme), mismo
 patrón de `api.js` con funciones `fetchX()` planas (sin capa de abstracción
 extra). No hay panel de configuración (⚙) tipo mixxx_info/dieta_sonora en
