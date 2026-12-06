@@ -111,7 +111,7 @@ def traer_catalogo(discogs_id: int, key: str, nombre: str) -> None:
                 ultimas = range(max(2, paginas - MAX_PAGINAS + 2), paginas + 1)
                 pendientes = list(reversed(ultimas))
             for r in data.get("releases", []):
-                artista = limpiar_nombre(r.get("artist") or "").rstrip("*").strip()
+                artista = limpiar_nombre(r.get("artist") or "")
                 filas.append(
                     (
                         discogs_id,
@@ -232,6 +232,17 @@ def _mios(red: dict) -> set[str]:
     return set(red["artistas_por_clave"])
 
 
+def _es_mio(red: dict, nombre: str, clave: str) -> bool:
+    """Tuyo, o colaboración con alguien tuyo («Ozmotic | Fennesz»)."""
+    if clave in red["artistas_por_clave"]:
+        return True
+    return bool(red_mod.partes_artista(nombre) & red["partes_mias"])
+
+
+def _parecido_a(red: dict, clave: str) -> list[str]:
+    return sorted(red["parecidos"].get(clave, {}).values(), key=str.lower)
+
+
 def artistas_de_sello(key: str) -> dict:
     """Artistas del catálogo de Discogs del sello que no tienes."""
     red = red_mod.RED.get()
@@ -248,9 +259,16 @@ def artistas_de_sello(key: str) -> dict:
     por: dict[str, dict] = {}
     for r in rows:
         k = r["artista_key"]
-        if not k or k in mios or k in _ARTISTAS_IGNORADOS:
+        if not k or k in _ARTISTAS_IGNORADOS or _es_mio(red, r["artista"], k):
             continue
-        a = por.setdefault(k, {"name": r["artista"], "n": 0, "anios": [], "discos": []})
+        a = por.setdefault(
+            k, {"name": limpiar_nombre(r["artista"]), "n": 0, "anios": [], "discos": [], "parecido_a": _parecido_a(red, k), "_t": set()}
+        )
+        # Las ediciones del mismo disco (CD, vinilo, reedición) cuentan una vez.
+        titulo = clave_artista(r["titulo"] or "")
+        if titulo in a["_t"]:
+            continue
+        a["_t"].add(titulo)
         a["n"] += 1
         if r["anio"]:
             a["anios"].append(r["anio"])
@@ -259,9 +277,10 @@ def artistas_de_sello(key: str) -> dict:
     out = []
     for a in por.values():
         anios = a.pop("anios")
+        a.pop("_t")
         a["desde"], a["hasta"] = (min(anios), max(anios)) if anios else (None, None)
         out.append(a)
-    out.sort(key=lambda a: (-a["n"], -(a["hasta"] or 0), a["name"].lower()))
+    out.sort(key=lambda a: (-len(a["parecido_a"]), -a["n"], -(a["hasta"] or 0), a["name"].lower()))
     tuyos_aqui = len({r["artista_key"] for r in rows if r["artista_key"] in mios})
     return {"estado": est, "artistas": out, "tuyos_en_catalogo": tuyos_aqui}
 
@@ -297,11 +316,17 @@ def sugerencias_artistas(min_sellos: int = 1, desde: int | None = None, limite: 
     for r in rows:
         k = r["artista_key"]
         key = sello_de.get(r["discogs_id"])
-        if not key or not k or k in mios or k in _ARTISTAS_IGNORADOS:
+        if not key or not k or k in _ARTISTAS_IGNORADOS or _es_mio(red, r["artista"], k):
             continue
         if desde and (not r["anio"] or r["anio"] < desde):
             continue
-        a = por.setdefault(k, {"name": r["artista"], "sellos": defaultdict(int), "n": 0, "hasta": None, "discos": []})
+        a = por.setdefault(
+            k, {"name": limpiar_nombre(r["artista"]), "sellos": defaultdict(int), "n": 0, "hasta": None, "discos": [], "_t": set()}
+        )
+        titulo = clave_artista(r["titulo"] or "")
+        if titulo in a["_t"]:
+            continue
+        a["_t"].add(titulo)
         a["sellos"][key] += 1
         a["n"] += 1
         if r["anio"]:
@@ -310,7 +335,7 @@ def sugerencias_artistas(min_sellos: int = 1, desde: int | None = None, limite: 
             a["discos"].append({"title": r["titulo"], "year": r["anio"], "url": _url(r), "sello": key})
 
     out = []
-    for a in por.values():
+    for k, a in por.items():
         if len(a["sellos"]) < min_sellos:
             continue
         sellos = [
@@ -321,8 +346,21 @@ def sugerencias_artistas(min_sellos: int = 1, desde: int | None = None, limite: 
             }
             for k, n in sorted(a["sellos"].items(), key=lambda kv: -kv[1])
         ]
+        parecido = _parecido_a(red, k)
         score = sum(peso.get(s["key"], 0.5) for s in sellos) + 0.1 * min(a["n"], 20)
-        out.append({"name": a["name"], "n": a["n"], "hasta": a["hasta"], "sellos": sellos, "discos": a["discos"], "score": round(score, 2)})
+        # Que Last.fm lo dé como parecido a artistas tuyos pesa mucho.
+        score += 3 * min(len(parecido), 4)
+        out.append(
+            {
+                "name": a["name"],
+                "n": a["n"],
+                "hasta": a["hasta"],
+                "sellos": sellos,
+                "discos": a["discos"],
+                "parecido_a": parecido,
+                "score": round(score, 2),
+            }
+        )
     out.sort(key=lambda a: (-a["score"], -(a["hasta"] or 0), a["name"].lower()))
     return {"catalogos": len(catalogos), "artistas": out[:limite]}
 

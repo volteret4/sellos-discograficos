@@ -50,8 +50,9 @@ export default function ArtistasPorBuscar() {
       <div className="max-w-5xl mx-auto p-6">
         <h1 className="text-xl font-semibold text-zinc-50">Artistas por buscar</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Artistas que no tienes y que sacan discos en tus sellos, según los catálogos de Discogs. Primero los que aparecen en
-          más sellos tuyos, y en los sellos donde tienes más artistas y más escuchas.
+          Artistas que no tienes y que sacan discos en tus sellos, según los catálogos de Discogs. Primero los que Last.fm da
+          como parecidos a artistas tuyos, luego los que aparecen en más sellos tuyos y en los sellos donde tienes más
+          artistas y más escuchas. Las colaboraciones con artistas tuyos no salen.
         </p>
 
         <div className="mt-4 rounded border border-zinc-800 p-3 text-xs text-zinc-400 flex flex-wrap items-center gap-3">
@@ -128,6 +129,9 @@ export default function ArtistasPorBuscar() {
                   <BuscarFuera q={a.name} />
                 </span>
               </div>
+              {a.parecido_a?.length > 0 && (
+                <div className="text-xs text-emerald-300/80">Parecido a {a.parecido_a.slice(0, 6).join(", ")}</div>
+              )}
               <ul className="ml-3">
                 {a.discos.slice(0, 3).map((d, i) => (
                   <DiscoLinea key={i} d={d} />

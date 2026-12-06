@@ -373,9 +373,10 @@ export function SugeridoLinea({ x, detalle = false }) {
         {x.major && <Badge>major</Badge>}
         <span className="text-xs text-zinc-400">
           {x.propios.map((a, i) => (
-            <span key={a.id}>
+            <span key={a.id} title={a.tambien?.length ? `También: ${a.tambien.join(", ")}` : undefined}>
               {i > 0 && ", "}
               <ArtistaLink id={a.id} name={a.name} />
+              {a.tambien?.length > 0 && <span className="text-zinc-600">+</span>}
             </span>
           ))}
           {x.colaboraciones.length > 0 && (
@@ -391,6 +392,9 @@ export function SugeridoLinea({ x, detalle = false }) {
           )}
           {x.recopilatorios.length > 0 && <span className="text-zinc-600"> · {x.recopilatorios.length} en recopilatorios/reediciones</span>}
         </span>
+        {x.calidad != null && x.calidad < 0.4 && (
+          <Badge title="De lo que tus artistas sacan aquí, la mayoría son recopilatorios o reediciones">sobre todo recopilatorios</Badge>
+        )}
         <span className="ml-auto inline-flex gap-2">
           <Externo
             href={
@@ -409,7 +413,10 @@ export function SugeridoLinea({ x, detalle = false }) {
         <div className="ml-5 mt-1 grid md:grid-cols-2 gap-x-6">
           {todos.map((a) => (
             <div key={a.id} className="mb-1">
-              <div className="text-xs text-zinc-400">{a.name}</div>
+              <div className="text-xs text-zinc-400">
+                {a.name}
+                {a.tambien?.length > 0 && <span className="text-zinc-600"> (y {a.tambien.join(", ")})</span>}
+              </div>
               <ul>
                 {(a.discos || []).slice(0, 4).map((d, i) => (
                   <DiscoLinea key={i} d={d} />
@@ -473,6 +480,9 @@ function Catalogo({ s, onPedido }) {
                     {a.desde && <> · {a.desde === a.hasta ? a.desde : `${a.desde}–${a.hasta}`}</>}
                   </span>
                 </div>
+                {a.parecido_a?.length > 0 && (
+                  <div className="text-xs text-emerald-300/80 truncate">Parecido a {a.parecido_a.slice(0, 5).join(", ")}</div>
+                )}
                 <ul>
                   {a.discos.slice(0, 3).map((d, i) => (
                     <DiscoLinea key={i} d={d} />
@@ -509,6 +519,9 @@ function FichaArtista({ id }) {
         <Owned artist={a.name} />
         <Escuchas n={a.plays} />
       </div>
+      {a.tambien?.length > 0 && (
+        <div className="mt-1 text-xs text-zinc-500">También en tu colección como: {a.tambien.join(" · ")}</div>
+      )}
 
       <Seccion titulo="Sus sellos en tu colección" n={a.sellos.length} ayuda="y qué otros artistas tuyos están en cada uno">
         {a.sellos.length === 0 && <p className="text-xs text-zinc-500">Ningún disco suyo tuyo tiene el sello puesto.</p>}

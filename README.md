@@ -20,11 +20,14 @@ sacan en sellos que oyes.
   Buscar un artista abre su ficha: sus sellos en tu colección con los
   compañeros de cada uno, y los otros sellos por los que ha pasado.
 - **Sellos por buscar**: todos los sellos de los que no tienes nada,
-  ordenados por cuántos artistas tuyos han sacado ahí discos propios. Las
+  ordenados por cuántos artistas tuyos han sacado ahí discos propios (las
+  grafías y colaboraciones de un mismo artista cuentan una vez). Las
   remezclas/producciones cuentan menos, y los recopilatorios, CD de revistas,
   promos y reediciones tardías no cuentan salvo que se pidan.
-- **Artistas por buscar**: artistas que no tienes, ordenados por en cuántos
-  de tus sellos sacan, y en los que tienes más artistas y más escuchas.
+- **Artistas por buscar**: artistas que no tienes, primero los que Last.fm da
+  como parecidos a artistas tuyos y luego por en cuántos de tus sellos sacan
+  (y en los que tienes más artistas y más escuchas). Las colaboraciones con
+  artistas tuyos no salen.
 - **Navegador**: el de siempre, Sellos/Productores/Masters → Artistas →
   Discos, con panel de detalle.
 

@@ -40,14 +40,25 @@ _FMT_REEDICION = {"RE", "RM", "RP", "Unofficial"}
 REEDICION_ANIOS = 20
 
 
+def _partes_formato(formato: str | None) -> set[str]:
+    """«CD, Album, RE + CD, Album, RE» → {"CD", "Album", "RE"}."""
+    return {p.strip() for p in re.split(r"[,+]", formato or "") if p.strip()}
+
+
 def _es_reedicion(formato: str | None, anio, primer: int | None) -> bool:
-    partes = {p.strip() for p in (formato or "").split(",")}
+    partes = _partes_formato(formato)
     if partes & _FMT_REEDICION:
         return True
     try:
         anio = int(str(anio)[:4])
     except (TypeError, ValueError):
-        return False
+        anio = 0
+    # Sin año no se puede saber si es la edición original: en Discogs los
+    # discos normales vienen como «master» (sin sello), y lo que queda suelto
+    # sin fecha suele ser reedición barata o rareza. Los sellos originales ya
+    # los da MusicBrainz.
+    if anio < 1900:
+        return True
     return bool(primer) and anio - primer > REEDICION_ANIOS
 
 
@@ -83,7 +94,7 @@ def sin_marcado(texto: str | None) -> str | None:
 
 def tipo_rol(rol: str, formato: str | None = None) -> str | None:
     """None: no cuenta (transcripciones de radio, piratas)."""
-    partes = {p.strip() for p in (formato or "").split(",")}
+    partes = _partes_formato(formato)
     if partes & _FMT_FUERA:
         return None
     # Recopilatorios baratos, CD de revistas, promos: no son «su» sello.
@@ -136,13 +147,29 @@ class Red:
                 "id": r["id"],
                 "name": r["name"],
                 "key": clave_artista(r["name"]),
+                "partes": partes_artista(r["name"]),
                 "plays": 0,
             }
             for r in query("SELECT id, name FROM artists")
         }
+        # «Parecidos» de Last.fm de cada artista tuyo: clave → tus artistas
+        # que lo tienen como parecido. Sirve para ordenar artistas por buscar.
+        parecidos: dict[str, dict] = defaultdict(dict)
+        for r in query("SELECT id, similar_artists FROM artists WHERE similar_artists IS NOT NULL AND similar_artists != ''"):
+            if r["id"] not in artistas:
+                continue
+            for nombre in r["similar_artists"].split(","):
+                k = clave_artista(nombre)
+                if k:
+                    mio = artistas[r["id"]]
+                    parecidos[k].setdefault(mio["key"], mio["name"])
         for a in artistas.values():
             a["plays"] = escuchas.get(a["key"], 0)
         artistas_por_clave = {a["key"]: a["id"] for a in artistas.values() if a["key"]}
+        ids_por_clave: dict[str, list[int]] = defaultdict(list)
+        for a in artistas.values():
+            if a["key"]:
+                ids_por_clave[a["key"]].append(a["id"])
 
         # Sellos tuyos
         sellos: dict[str, dict] = {}
@@ -292,6 +319,10 @@ class Red:
         return {
             "artistas": artistas,
             "artistas_por_clave": artistas_por_clave,
+            "ids_por_clave": dict(ids_por_clave),
+            "parecidos": dict(parecidos),
+            # Claves de tus artistas y de cada parte de sus colaboraciones.
+            "partes_mias": set().union(*(a["partes"] for a in artistas.values())),
             "sellos": sellos,
             "sellos_de_artista": sellos_de_artista,
             "discogs": discogs,
@@ -372,37 +403,37 @@ def ficha_sello(key: str) -> dict | None:
     artistas = red["artistas"]
 
     mios = []
-    if s:
-        for aid, discos in s["artistas"].items():
-            a = artistas[aid]
-            otros = sorted(
-                (
-                    {"key": k, "name": red["sellos"][k]["name"]}
-                    for k in red["sellos_de_artista"][aid]
-                    if k != key
-                ),
-                key=lambda x: x["name"].lower(),
-            )
-            mios.append(
-                {
-                    "id": aid,
-                    "name": a["name"],
-                    "plays": a["plays"],
-                    "discos": sorted(discos, key=lambda x: x["year"] or ""),
-                    "otros_sellos": otros,
-                }
-            )
-        mios.sort(key=lambda x: (-len(x["discos"]), -x["plays"], x["name"].lower()))
-
-    # Sellos tuyos que comparten artistas con este
     hermanos: dict[str, dict] = {}
     if s:
+        # Un artista con dos grafías en tu colección sale una vez.
+        por_clave: dict[str, list[int]] = defaultdict(list)
         for aid in s["artistas"]:
-            for k in red["sellos_de_artista"][aid]:
-                if k == key:
-                    continue
+            por_clave[artistas[aid]["key"] or str(aid)].append(aid)
+        for ids in por_clave.values():
+            ids.sort(key=lambda i: -len(s["artistas"][i]))
+            discos, otros_k = [], set()
+            for aid in ids:
+                discos += s["artistas"][aid]
+                otros_k |= red["sellos_de_artista"][aid]
+            otros_k.discard(key)
+            principal = artistas[ids[0]]
+            mios.append(
+                {
+                    "id": ids[0],
+                    "name": principal["name"],
+                    "plays": max(artistas[i]["plays"] for i in ids),
+                    "discos": sorted(discos, key=lambda x: x["year"] or ""),
+                    "otros_sellos": sorted(
+                        ({"key": k, "name": red["sellos"][k]["name"]} for k in otros_k),
+                        key=lambda x: x["name"].lower(),
+                    ),
+                }
+            )
+            # Sellos tuyos que comparten artistas con este
+            for k in otros_k:
                 h = hermanos.setdefault(k, {"key": k, "name": red["sellos"][k]["name"], "artistas": []})
-                h["artistas"].append({"id": aid, "name": artistas[aid]["name"]})
+                h["artistas"].append({"id": ids[0], "name": principal["name"]})
+        mios.sort(key=lambda x: (-len(x["discos"]), -x["plays"], x["name"].lower()))
     hermanos_l = sorted(hermanos.values(), key=lambda h: (-len(h["artistas"]), h["name"].lower()))
 
     # Tus artistas que según Discogs han sacado aquí algo que no tienes
@@ -453,6 +484,41 @@ def ficha_sello(key: str) -> dict | None:
     }
 
 
+_SEPARADORES = re.compile(r"\s*(?:\||,|&|/|\+|;|\bx\b|\bfeat\.?|\bft\.?|\bwith\b|\bvs\.?|\bmeets\b)\s*", re.I)
+
+
+def partes_artista(nombre: str) -> set[str]:
+    """«Ozmotic | Fennesz» → {"ozmoticfennesz", "ozmotic", "fennesz"}."""
+    partes = {clave_artista(nombre)}
+    partes |= {clave_artista(p) for p in _SEPARADORES.split(nombre or "") if len(clave_artista(p)) >= 3}
+    partes.discard("")
+    return partes
+
+
+def _personas(items: list[dict], artistas: dict) -> list[dict]:
+    """Junta los artistas que son la misma persona o colaboraciones suyas
+    («Fennesz» y «Ozmotic | Fennesz»; «Boards of Canada» con dos grafías).
+    Se queda con el de más escuchas (o nombre más corto) y anota los demás."""
+    grupos: list[dict] = []
+    for x in sorted(items, key=lambda x: (-x["plays"], len(x["name"]), x["name"].lower())):
+        partes = artistas[x["id"]]["partes"]
+        for g in grupos:
+            if g["_partes"] & partes:
+                g["_partes"] |= partes
+                if x["name"].lower() not in {g["name"].lower(), *map(str.lower, g["tambien"])}:
+                    g["tambien"].append(x["name"])
+                g["n"] += x.get("n", 0)
+                g["discos"] = (g.get("discos") or []) + [d for d in x.get("discos") or [] if d not in (g.get("discos") or [])]
+                g["plays"] = max(g["plays"], x["plays"])
+                break
+        else:
+            grupos.append({**x, "tambien": [], "_partes": set(partes)})
+    for g in grupos:
+        del g["_partes"]
+        g["discos"] = (g.get("discos") or [])[:8]
+    return grupos
+
+
 def sugerencias_sellos(
     artistas_base: set | None = None,
     incluir_majors: bool = False,
@@ -460,7 +526,7 @@ def sugerencias_sellos(
     min_artistas: int = 1,
     limite: int = 300,
 ) -> list[dict]:
-    """Sellos que no tienes por los que han pasado tus artistas (según Discogs)."""
+    """Sellos que no tienes por los que han pasado tus artistas."""
     red = RED.get()
     artistas = red["artistas"]
     out = []
@@ -470,7 +536,12 @@ def sugerencias_sellos(
         if not incluir_majors and es_major(key):
             continue
         propios, colab, recop = [], [], []
+        n_buenos = n_malos = 0
         for aid, tipos in d["artistas"].items():
+            # Calidad del sello: cuánto de lo que tus artistas sacan ahí son
+            # discos suyos y no recopilatorios/reediciones (cuenta a todos).
+            n_buenos += sum(tipos[t]["n"] for t in ("propio", "colaboracion") if t in tipos)
+            n_malos += sum(tipos[t]["n"] for t in ("reedicion", "recopilatorio") if t in tipos)
             if artistas_base is not None and aid not in artistas_base:
                 continue
             item = {"id": aid, "name": artistas[aid]["name"], "plays": artistas[aid]["plays"]}
@@ -484,32 +555,28 @@ def sugerencias_sellos(
                 colab.append(item)
             else:
                 otros = [tipos[t] for t in ("reedicion", "recopilatorio") if t in tipos]
-                item["discos"] = [d for o in otros for d in o["discos"]][:8]
+                item["discos"] = [x for o in otros for x in o["discos"]][:8]
                 item["n"] = sum(o["n"] for o in otros)
                 recop.append(item)
+        propios = _personas(propios, artistas)
+        # Quien ya está en «propios» no se repite en colaboraciones.
+        ya = {p for x in propios for p in artistas[x["id"]]["partes"]}
+        colab = _personas([x for x in colab if not (artistas[x["id"]]["partes"] & ya)], artistas)
+        ya |= {p for x in colab for p in artistas[x["id"]]["partes"]}
+        recop = _personas([x for x in recop if not (artistas[x["id"]]["partes"] & ya)], artistas)
+        recop_count = len(recop)
         if not incluir_recopilatorios:
-            recop_count = len(recop)
             recop = []
-        else:
-            recop_count = len(recop)
-        total = len(propios) + len(colab) + len(recop)
-        if total < min_artistas or (not propios and not colab and not recop):
-            continue
-        # El mismo artista con dos grafías en tu colección cuenta una vez.
-        vistos: set[str] = set()
-        for grupo in (propios, colab, recop):
-            grupo.sort(key=lambda x: (-x["plays"], x["name"].lower()))
-            unicos = []
-            for x in grupo:
-                k = artistas[x["id"]]["key"]
-                if k not in vistos:
-                    vistos.add(k)
-                    unicos.append(x)
-            grupo[:] = unicos
-        if len(propios) + len(colab) + len(recop) < min_artistas:
+        if len(propios) + len(colab) + len(recop) < max(min_artistas, 1):
             continue
         plays = sum(x["plays"] for x in propios + colab + recop)
-        score = 3 * len(propios) + 1.5 * len(colab) + 0.5 * len(recop) + (plays ** 0.25 if plays else 0)
+        calidad = (n_buenos / (n_buenos + n_malos)) if (n_buenos + n_malos) else 0
+        score = (
+            3 * len(propios)
+            + (1.5 if propios else 1.0) * len(colab)
+            + 0.5 * len(recop)
+            + (plays ** 0.25 if plays else 0)
+        ) * (0.3 + 0.7 * calidad)
         out.append(
             {
                 "key": key,
@@ -517,7 +584,8 @@ def sugerencias_sellos(
                 "major": es_major(key),
                 "discogs_id": discogs_id(red, key),
                 "mb_id": mb_id(red, key),
-                "score": score,
+                "score": round(score, 2),
+                "calidad": round(calidad, 2),
                 "plays": plays,
                 "propios": propios,
                 "colaboraciones": colab,
@@ -529,37 +597,62 @@ def sugerencias_sellos(
     return out[:limite]
 
 
+def _mismo_artista(red: dict, artist_id: int) -> list[int]:
+    """Ids del artista con todas sus grafías en tu colección (él primero)."""
+    clave = red["artistas"][artist_id]["key"]
+    otros = [i for i in red["ids_por_clave"].get(clave, ()) if i != artist_id] if clave else []
+    return [artist_id, *otros]
+
+
+def _companeros(red: dict, ids_artista: set[int], de: list[int]) -> list[dict]:
+    claves_propias = {red["artistas"][i]["key"] for i in ids_artista}
+    vistos, out = set(), []
+    for o in de:
+        k = red["artistas"][o]["key"]
+        if o in ids_artista or k in claves_propias or k in vistos:
+            continue
+        vistos.add(k)
+        out.append({"id": o, "name": red["artistas"][o]["name"]})
+    out.sort(key=lambda x: x["name"].lower())
+    return out
+
+
 def ficha_artista(artist_id: int) -> dict | None:
     red = RED.get()
     a = red["artistas"].get(artist_id)
     if not a:
         return None
+    ids = _mismo_artista(red, artist_id)
+    idset = set(ids)
+    sellos_suyos = set().union(*(red["sellos_de_artista"].get(i, set()) for i in ids))
+
     tuyos = []
-    for k in red["sellos_de_artista"].get(artist_id, ()):
+    for k in sellos_suyos:
         s = red["sellos"][k]
-        companeros = [
-            {"id": o, "name": red["artistas"][o]["name"]} for o in s["artistas"] if o != artist_id
-        ]
-        companeros.sort(key=lambda x: x["name"].lower())
+        discos = [x for i in ids for x in s["artistas"].get(i, [])]
         tuyos.append(
             {
                 "key": k,
                 "name": s["name"],
-                "discos": sorted(s["artistas"][artist_id], key=lambda x: x["year"] or ""),
-                "companeros": companeros,
+                "discos": sorted(discos, key=lambda x: x["year"] or ""),
+                "companeros": _companeros(red, idset, list(s["artistas"])),
             }
         )
     tuyos.sort(key=lambda x: (-len(x["discos"]), x["name"].lower()))
 
-    otros = []
-    for k, tipos in red["disc_de_artista"].get(artist_id, {}).items():
-        if k in red["sellos_de_artista"].get(artist_id, ()):
-            continue
-        d = red["discogs"][k]
-        info = d["artistas"][artist_id]
-        tipo = next(t for t in ("propio", "colaboracion", "reedicion", "recopilatorio") if t in tipos)
-        otros.append(
-            {
+    orden_tipo = {"propio": 0, "colaboracion": 1, "reedicion": 2, "recopilatorio": 3}
+    otros: dict[str, dict] = {}
+    for i in ids:
+        for k, tipos in red["disc_de_artista"].get(i, {}).items():
+            if k in sellos_suyos:
+                continue
+            d = red["discogs"][k]
+            info = d["artistas"][i]
+            tipo = min(info, key=lambda t: orden_tipo[t])
+            prev = otros.get(k)
+            if prev and orden_tipo[prev["tipo"]] <= orden_tipo[tipo]:
+                continue
+            otros[k] = {
                 "key": k,
                 "name": d["name"],
                 "tuyo": k in red["sellos"],
@@ -567,12 +660,18 @@ def ficha_artista(artist_id: int) -> dict | None:
                 "tipo": tipo,
                 "n": info[tipo]["n"],
                 "discos": info[tipo]["discos"],
-                "otros_tuyos": len(d["artistas"]) - 1,
+                "otros_tuyos": len({red["artistas"][o]["key"] for o in d["artistas"] if o not in idset}),
             }
-        )
-    orden_tipo = {"propio": 0, "colaboracion": 1, "reedicion": 2, "recopilatorio": 3}
-    otros.sort(key=lambda x: (orden_tipo[x["tipo"]], not x["tuyo"], x["major"], -x["n"], x["name"].lower()))
-    return {"id": artist_id, "name": a["name"], "plays": a["plays"], "sellos": tuyos, "discogs_sellos": otros}
+    lista = sorted(otros.values(), key=lambda x: (orden_tipo[x["tipo"]], not x["tuyo"], x["major"], -x["n"], x["name"].lower()))
+    nombres = [red["artistas"][i]["name"] for i in ids[1:] if red["artistas"][i]["name"] != a["name"]]
+    return {
+        "id": artist_id,
+        "name": a["name"],
+        "tambien": nombres,
+        "plays": max(red["artistas"][i]["plays"] for i in ids),
+        "sellos": tuyos,
+        "discogs_sellos": lista,
+    }
 
 
 def buscar_artistas(q: str) -> list[dict]:
@@ -580,10 +679,13 @@ def buscar_artistas(q: str) -> list[dict]:
     ql = q.strip().lower()
     if not ql:
         return []
-    out = [
-        {"id": a["id"], "name": a["name"], "plays": a["plays"], "sellos": len(red["sellos_de_artista"].get(a["id"], ()))}
-        for a in red["artistas"].values()
-        if ql in a["name"].lower()
-    ]
+    out, vistos = [], set()
+    for a in red["artistas"].values():
+        if ql not in a["name"].lower() or (a["key"] and a["key"] in vistos):
+            continue
+        vistos.add(a["key"])
+        ids = _mismo_artista(red, a["id"])
+        n = len(set().union(*(red["sellos_de_artista"].get(i, set()) for i in ids)))
+        out.append({"id": a["id"], "name": a["name"], "plays": a["plays"], "sellos": n})
     out.sort(key=lambda x: (not x["name"].lower().startswith(ql), -x["sellos"], x["name"].lower()))
     return out[:40]

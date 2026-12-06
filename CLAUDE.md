@@ -25,7 +25,22 @@ fuentes, despliegue).
   y `recopilatorio` (Comp/Promo/Mixed, apariciones). Transcripciones de radio
   y piratas no cuentan. Solo `propio`/`colaboracion` puntúan por defecto:
   si no, las sugerencias se llenan de sellos baratos de reediciones y de CD
-  de revistas.
+  de revistas. Un disco suelto de Discogs **sin año** cuenta como reedición
+  (los originales los da MusicBrainz), y el formato se parte por «,» y «+»
+  («CD, Album, RE + CD, …»).
+- Sugerencias de sellos: se cuentan **personas**, no ids (`_personas`: junta
+  grafías y colaboraciones que comparten una parte del nombre, «Fennesz» y
+  «Ozmotic | Fennesz»), y la puntuación se multiplica por la `calidad` del
+  sello (parte de lo que tus artistas sacan ahí que es propio y no
+  recopilatorio/reedición), para que Edel o Avex Trax no suban por tres
+  discos sueltos.
+- Fichas: un artista con varias grafías (mismo `clave_artista`) sale una vez
+  con todo junto (`ids_por_clave`, `_mismo_artista`).
+- Artistas por buscar: fuera los que son tuyos o colaboraciones con alguien
+  tuyo (`partes_mias`); primero los que Last.fm da como parecidos a artistas
+  tuyos (`artists.similar_artists` → `parecidos`; ojo, `artists.aliases`
+  también guarda parecidos, no alias). Las ediciones de un mismo título
+  cuentan una vez.
 - `api/mb.py` — discografía con sellos de MusicBrainz por artista (hace falta
   porque los «master» de Discogs no traen sello), caché en
   `DATA_DIR/discografias.db`, 1 petición/s. Hilo en la web + CLI para ofelia.
@@ -121,6 +136,5 @@ hacen esas apps antes de reinventarlo.
   con coma ("Casablanca Records, Inc").
 - Sin sincronización automática de la BD al servidor: hay que copiarla a mano
   (README → "Despliegue").
-- Red: los artistas con dos grafías en music-fuzzy («Boards of Canada» /
-  «Boards Of Canada») son dos ids; en recuentos y sugerencias se juntan por
-  `clave_artista`, pero en las fichas salen por separado.
+- Red: los alias de verdad (AFX = Aphex Twin) no se conocen: un alias de un
+  artista tuyo puede salir como artista por buscar.

@@ -46,9 +46,15 @@ def _plano(texto: str) -> str:
     return texto.lower().replace("&", " and ")
 
 
+_DISAMBIG_DENTRO = re.compile(r"\s*\(\d+\)(?=\s|,|$)")
+_ANV = re.compile(r"\*(?=\s|,|$)")
+
+
 def limpiar_nombre(nombre: str) -> str:
-    """Nombre para mostrar: sin el « (2)» de Discogs ni espacios de más."""
-    return _DISAMBIG.sub("", (nombre or "").strip()).strip()
+    """Nombre para mostrar: sin los « (2)» ni los «*» (variación de nombre)
+    de Discogs, también dentro de colaboraciones («N Kramer* & X (3)»)."""
+    nombre = _DISAMBIG_DENTRO.sub("", (nombre or "").strip())
+    return _ANV.sub("", nombre).strip()
 
 
 def clave_sello(nombre: str) -> str:
