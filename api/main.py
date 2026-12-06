@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from . import images, text_groups
+from . import catalogos, images, mb, red, text_groups
 from .db import query, query_one
 
 app = FastAPI(title="sellos_discograficos")
@@ -34,6 +34,73 @@ def _index(kind: str) -> text_groups.TextGroupIndex:
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# ── Red de sellos: compartidos, por buscar ───────────────────────────────
+
+
+@app.get("/api/red/sellos")
+def red_sellos(q: str = ""):
+    return red.lista_sellos(q)
+
+
+@app.get("/api/red/sellos/{key}")
+def red_sello(key: str):
+    ficha = red.ficha_sello(key)
+    if not ficha:
+        raise HTTPException(404, "Sello no encontrado")
+    ficha["catalogo"] = catalogos.artistas_de_sello(key)
+    return ficha
+
+
+@app.post("/api/red/sellos/{key}/catalogo")
+def red_sello_catalogo(key: str, forzar: bool = False):
+    return catalogos.encolar(key, forzar=forzar)
+
+
+@app.get("/api/red/artistas")
+def red_buscar_artistas(q: str = ""):
+    return red.buscar_artistas(q)
+
+
+@app.get("/api/red/artistas/{artist_id}")
+def red_artista(artist_id: int):
+    ficha = red.ficha_artista(artist_id)
+    if not ficha:
+        raise HTTPException(404, "Artista no encontrado")
+    return ficha
+
+
+@app.get("/api/red/sellos-por-buscar")
+def red_sellos_por_buscar(majors: bool = False, recopilatorios: bool = False, min_artistas: int = 1):
+    return red.sugerencias_sellos(
+        incluir_majors=majors, incluir_recopilatorios=recopilatorios, min_artistas=min_artistas
+    )
+
+
+@app.get("/api/red/artistas-por-buscar")
+def red_artistas_por_buscar(min_sellos: int = 1, desde: int | None = None):
+    return catalogos.sugerencias_artistas(min_sellos=min_sellos, desde=desde)
+
+
+@app.get("/api/red/catalogos")
+def red_catalogos():
+    return catalogos.estado()
+
+
+@app.get("/api/red/musicbrainz")
+def red_musicbrainz():
+    return mb.estado()
+
+
+@app.post("/api/red/musicbrainz")
+def red_musicbrainz_arrancar():
+    return mb.arrancar()
+
+
+@app.post("/api/red/catalogos/top")
+def red_catalogos_top(n: int = 30):
+    return catalogos.encolar_top(n)
 
 
 # ── Sellos / Productores / Masters (derivados de texto libre) ──────────────

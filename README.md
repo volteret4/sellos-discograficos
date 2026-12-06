@@ -1,23 +1,71 @@
 # sellos-discograficos
 
-Navegador web de la colección musical de [music-fuzzy](https://github.com/volteret4/mfuz),
-organizada por:
+Los sellos de tu colección de [music-fuzzy](https://github.com/volteret4/mfuz),
+como una red: qué artistas tuyos comparten sello, qué sellos nuevos buscar
+porque también los usan tus artistas y qué artistas nuevos buscar porque
+sacan en sellos que oyes.
 
-- **Sellos** → Artistas → Discos
-- **Productores** → Artistas → Discos
-- **Masters** → Artistas → Discos
+## Vistas
 
-Al pulsar cualquier sello/productor/master, artista o disco se abre un panel
-lateral con su imagen e información (biografía, país, enlaces a
-Discogs/MusicBrainz/Last.fm/Wikipedia, créditos...). Al pulsar un disco, si
-no coincide con el filtro activo, se salta automáticamente a su propio
-sello/productor/master, manteniendo el artista seleccionado.
+- **Mis sellos**: lista de tus sellos (por artistas tuyos, conexiones,
+  escuchas o discos; sin multinacionales por defecto) y la ficha de cada uno:
+  - tus artistas en ese sello, sus discos y en qué otros sellos tuyos están;
+  - **sellos tuyos conectados**: los que comparten artistas con este, y cuáles;
+  - **sellos por buscar** desde este: donde también han sacado discos sus
+    artistas y de los que no tienes nada;
+  - **artistas por buscar** en este sello: su catálogo de Discogs menos lo
+    que ya tienes (se trae con un botón, o con el cron);
+  - lo que tus artistas han sacado aquí y no tienes.
 
-Mismo patrón que `mixxx_info` dentro de [tumtumpa](https://github.com/volteret4/tumtumpa):
-API en FastAPI + web en React/Vite servida por nginx, cada una en su propio
-contenedor.
+  Buscar un artista abre su ficha: sus sellos en tu colección con los
+  compañeros de cada uno, y los otros sellos por los que ha pasado.
+- **Sellos por buscar**: todos los sellos de los que no tienes nada,
+  ordenados por cuántos artistas tuyos han sacado ahí discos propios. Las
+  remezclas/producciones cuentan menos, y los recopilatorios, CD de revistas,
+  promos y reediciones tardías no cuentan salvo que se pidan.
+- **Artistas por buscar**: artistas que no tienes, ordenados por en cuántos
+  de tus sellos sacan, y en los que tienes más artistas y más escuchas.
+- **Navegador**: el de siempre, Sellos/Productores/Masters → Artistas →
+  Discos, con panel de detalle.
 
-## Origen de los datos
+Las variantes de un mismo sello se juntan («Warp», «Warp Records» y
+«http://warp.net/» son uno; ver `api/claves.py`), y los enlaces de la web son
+`#/sello/<clave>` y `#/artista/<id>`, así que se pueden guardar y compartir.
+
+## De dónde sale cada cosa
+
+| Qué | Fuente |
+|---|---|
+| Tus sellos y artistas | `albums.label` de `musica_local.sqlite` |
+| Sellos por los que han pasado tus artistas | `discogs_discography` (ya en la BD) + discografía de MusicBrainz (`api/mb.py`, caché en `data/discografias.db`) |
+| Artistas de cada sello | catálogo del sello en Discogs (`api/catalogos.py`, caché en `data/catalogos.db`) |
+| Escuchas | `lastfm_stats.db` del servicio scrobbles (`LASTFM_DB`, opcional) |
+
+La discografía de Discogs de music-fuzzy da los discos normales como
+«master», sin sello: solo trae sello en rarezas y ediciones sueltas. Por eso
+hace falta MusicBrainz, que da el sello de cada edición y la fecha original
+(para separar el sello original de las reediciones). La primera vez tarda
+alrededor de una hora (una petición por segundo); se lanza desde «Sellos por
+buscar» o con:
+
+```bash
+python -m api.mb              # artistas que falten o con más de 90 días
+python -m api.catalogos --top 40   # catálogos de Discogs de tus 40 sellos principales
+```
+
+En tumtumpa los dos van en cron de ofelia (MusicBrainz cada noche, de 600 en
+600; catálogos los domingos).
+
+| Variable | Para qué |
+|---|---|
+| `DB_PATH` | `musica_local.sqlite` (solo lectura) |
+| `DATA_DIR` | Cachés propias (por defecto `data/`) |
+| `LASTFM_DB` | Opcional: `lastfm_stats.db` para ordenar por escuchas |
+| `DISCOGS_TOKEN` | Recomendado: sin él Discogs va a menos de la mitad de velocidad |
+| `CATALOGO_MAX_PAGINAS` | Páginas de 100 por catálogo (10; en sellos grandes, la primera y las más recientes) |
+| `CATALOGO_REFRESCO_DIAS` / `MB_REFRESCO_DIAS` | Cuándo se vuelven a pedir (60 / 90) |
+
+## Origen de los datos (navegador)
 
 Lee **directamente y en modo solo lectura** la base de datos SQLite de
 `music-fuzzy` (`musica_local.sqlite`). Sellos, Productores y Masters se
@@ -61,7 +109,7 @@ al 3, sin configuración adicional.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ln -s ~/gits/pollo/music-fuzzy/db/sqlite/musica_local.sqlite ./musica_local.sqlite
-DB_PATH=./musica_local.sqlite COVERS_DIR=./covers uvicorn api.main:app --reload --port 8000
+DB_PATH=./musica_local.sqlite COVERS_DIR=./covers DATA_DIR=./data uvicorn api.main:app --reload --port 8000
 
 # Web (en otra terminal)
 cd web

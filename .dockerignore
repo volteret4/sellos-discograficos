@@ -4,3 +4,4 @@ web
 covers
 *.sqlite*
 __pycache__
+data

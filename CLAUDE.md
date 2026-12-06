@@ -4,17 +4,49 @@ Guía para trabajar en este repo.
 
 ## Qué es
 
-Navegador de la colección musical de `music-fuzzy` organizado por
-Sellos > Artistas > Discos, Productores > Artistas > Discos y
-Masters > Artistas > Discos, con panel lateral de detalle (imagen + info)
-al pulsar cualquier elemento. Ver README.md para contexto completo (origen
-de datos, despliegue).
+Red de sellos de la colección de `music-fuzzy` (artistas que comparten
+sello, sellos y artistas por buscar) y, en una pestaña aparte, el navegador
+Sellos/Productores/Masters > Artistas > Discos. Ver README.md (vistas,
+fuentes, despliegue).
+
+## Red de sellos (`/api/red/...`, vistas por defecto de la web)
+
+- `api/claves.py` — clave normalizada de sello (`clave_sello`: junta «Warp»,
+  «Warp Records», «http://warp.net/»; "" si no es sello) y de artista
+  (`clave_artista`), lista de multinacionales (`es_major`). La red agrupa
+  por estas claves; el navegador antiguo sigue agrupando por texto exacto
+  (`text_groups.py`), y no hay que mezclar las dos.
+- `api/red.py` — índice en memoria (10 min) con tus sellos (`albums.label`),
+  los sellos de la discografía de tus artistas (`discogs_discography` +
+  `mb.lanzamientos()`, guardados bajo el nombre histórico `discogs`) y las
+  escuchas por artista. Cada vínculo artista↔sello tiene un tipo: `propio`,
+  `colaboracion` (remix/producción), `reedicion` (RE/RM, o >20 años tras el
+  primer disco en Discogs; >2 años tras `first-release-date` en MusicBrainz)
+  y `recopilatorio` (Comp/Promo/Mixed, apariciones). Transcripciones de radio
+  y piratas no cuentan. Solo `propio`/`colaboracion` puntúan por defecto:
+  si no, las sugerencias se llenan de sellos baratos de reediciones y de CD
+  de revistas.
+- `api/mb.py` — discografía con sellos de MusicBrainz por artista (hace falta
+  porque los «master» de Discogs no traen sello), caché en
+  `DATA_DIR/discografias.db`, 1 petición/s. Hilo en la web + CLI para ofelia.
+- `api/catalogos.py` — catálogos de sellos en Discogs, caché en
+  `DATA_DIR/catalogos.db`, cola en un hilo + CLI. Discogs da el catálogo de
+  más antiguo a más nuevo: en sellos grandes se piden la primera página y
+  las últimas.
+- `musica_local.sqlite` sigue siendo de solo lectura: todo lo que se escribe
+  va a `DATA_DIR`.
+- Web: `App.jsx` es un router por `#` (`#/sello/<clave>`, `#/artista/<id>`,
+  `#/sellos-por-buscar`, `#/artistas-por-buscar`, `#/navegador`). Vistas en
+  `components/MisSellos.jsx`, `SellosPorBuscar.jsx`, `ArtistasPorBuscar.jsx`;
+  piezas comunes en `components/ui.jsx`. El navegador antiguo es
+  `components/Navegador.jsx`.
 
 ## Arquitectura
 
 - `api/` — FastAPI, Python stdlib `sqlite3` en modo solo lectura (sin ORM).
   - `db.py` — conexión y helpers `query`/`query_one`.
-  - `main.py` — todas las rutas: `/api/groups/{kind}/...` (sellos/productores/masters),
+  - `main.py` — todas las rutas: `/api/red/...` (red de sellos, ver arriba),
+    `/api/groups/{kind}/...` (sellos/productores/masters del navegador),
     `/api/artists`, `/api/albums`, `/api/images/...`.
   - `text_groups.py` — `TextGroupIndex`, construye en memoria (caché TTL de
     5 min) el índice de un campo de texto libre de `albums` (`label`,
@@ -27,13 +59,14 @@ de datos, despliegue).
     disco (`covers/<tipo>/<id>.*`) → Discogs/Cover Art Archive/Last.fm.
 - `web/` — React 18 + Vite + Tailwind + `@tanstack/react-query`, servida por
   nginx en producción (`web/nginx.conf` proxea `/api/` al contenedor de la
-  API). Tres columnas (grupo → artistas → discos) + `DetailPanel` como panel
-  lateral fijo a la derecha. `MODES` en `App.jsx` es la única fuente de
+  API). Navegador (`components/Navegador.jsx`): tres columnas (grupo →
+  artistas → discos) + `DetailPanel` como panel lateral fijo a la derecha.
+  `MODES` en `Navegador.jsx` es la única fuente de
   verdad de qué "kind" existen y qué campo de `albums` usan — añadir un
   cuarto filtro es, en principio, una entrada más ahí + en `INDEXES` del
   backend.
 
-## Base de datos
+## Base de datos (navegador)
 
 Lee `musica_local.sqlite` de `music-fuzzy` tal cual, sin copiarla ni
 transformarla.
@@ -88,3 +121,6 @@ hacen esas apps antes de reinventarlo.
   con coma ("Casablanca Records, Inc").
 - Sin sincronización automática de la BD al servidor: hay que copiarla a mano
   (README → "Despliegue").
+- Red: los artistas con dos grafías en music-fuzzy («Boards of Canada» /
+  «Boards Of Canada») son dos ids; en recuentos y sugerencias se juntan por
+  `clave_artista`, pero en las fichas salen por separado.

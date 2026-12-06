@@ -47,3 +47,52 @@ export function imageUrl(kind, id) {
   if (kind === "artist" || kind === "album") return `${BASE}/images/${kind}/${id}`;
   return `${BASE}/images/group/${kind}/${encodeURIComponent(id)}`;
 }
+
+// ── Red de sellos ─────────────────────────────────────────────────────────
+
+export function fetchRedSellos() {
+  return fetch(`${BASE}/red/sellos`).then(_json);
+}
+
+export function fetchRedSello(key) {
+  return fetch(`${BASE}/red/sellos/${encodeURIComponent(key)}`).then(_json);
+}
+
+export function pedirCatalogo(key, forzar = false) {
+  return fetch(`${BASE}/red/sellos/${encodeURIComponent(key)}/catalogo?forzar=${forzar}`, { method: "POST" }).then(_json);
+}
+
+export function fetchRedArtistas(q) {
+  return fetch(`${BASE}/red/artistas?q=${encodeURIComponent(q)}`).then(_json);
+}
+
+export function fetchRedArtista(id) {
+  return fetch(`${BASE}/red/artistas/${id}`).then(_json);
+}
+
+export function fetchSellosPorBuscar({ majors, recopilatorios, minArtistas }) {
+  const qs = new URLSearchParams({ majors, recopilatorios, min_artistas: minArtistas });
+  return fetch(`${BASE}/red/sellos-por-buscar?${qs}`).then(_json);
+}
+
+export function fetchArtistasPorBuscar({ minSellos, desde }) {
+  const qs = new URLSearchParams({ min_sellos: minSellos });
+  if (desde) qs.set("desde", desde);
+  return fetch(`${BASE}/red/artistas-por-buscar?${qs}`).then(_json);
+}
+
+export function fetchCatalogos() {
+  return fetch(`${BASE}/red/catalogos`).then(_json);
+}
+
+export function pedirCatalogosTop(n = 30) {
+  return fetch(`${BASE}/red/catalogos/top?n=${n}`, { method: "POST" }).then(_json);
+}
+
+export function fetchMusicBrainz() {
+  return fetch(`${BASE}/red/musicbrainz`).then(_json);
+}
+
+export function arrancarMusicBrainz() {
+  return fetch(`${BASE}/red/musicbrainz`, { method: "POST" }).then(_json);
+}
