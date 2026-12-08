@@ -9,7 +9,12 @@ lanzamientos, así que se puede separar el sello original de las reediciones.
 Se guarda en `DATA_DIR/discografias.db`. Una petición por segundo como
 mucho (norma de MusicBrainz); los ~2000 artistas tardan alrededor de una hora
 la primera vez, y después solo se piden los nuevos y los de hace más de
-`MB_REFRESCO_DIAS`.
+`MB_REFRESCO_DIAS` (los que dieron error, a los `MB_REINTENTO_DIAS`).
+
+Se saltan los artistas «especiales» de MusicBrainz (Various Artists,
+[unknown], [traditional]…) y los que tienen más de `MB_MAX_LANZAMIENTOS`
+ediciones (quedan como `omitido`): Various Artists tiene más de 300 000 y
+bloqueaba la pasada entera durante horas.
 
     python -m api.mb              # los que falten o estén viejos
     python -m api.mb --max 300    # como mucho 300 artistas en esta pasada
@@ -28,6 +33,22 @@ from .db import query
 DATA_DIR = Path(os.environ.get("DATA_DIR", "data"))
 DB = DATA_DIR / "discografias.db"
 REFRESCO_DIAS = int(os.environ.get("MB_REFRESCO_DIAS", "90"))
+REINTENTO_DIAS = int(os.environ.get("MB_REINTENTO_DIAS", "7"))
+MAX_LANZAMIENTOS = int(os.environ.get("MB_MAX_LANZAMIENTOS", "3000"))
+# Artistas de propósito especial de MusicBrainz: agrupan ediciones de miles de
+# artistas distintos, no son una discografía.
+# https://musicbrainz.org/doc/Style/Unknown_and_untitled/Special_purpose_artist
+ESPECIALES = {
+    "89ad4ac3-39f7-470e-963a-56509c546377",  # Various Artists
+    "125ec42a-7229-4250-afc5-e057484327fe",  # [unknown]
+    "f731ccc4-e22a-43af-a747-64213329e088",  # [anonymous]
+    "33cf029c-63b0-41a0-9855-be2a3665fb3b",  # [data]
+    "314e1c25-dde7-4e4d-b2f4-0a7b9f7c56dc",  # [dialogue]
+    "eec63d3c-3b81-4ad4-b1e4-7c147d4d2b61",  # [no artist]
+    "9be7f096-97ec-4615-8957-8d40b5dcbc41",  # [traditional]
+    "a0ef7e1d-44ff-4039-9435-7d5fefdeecc9",  # [theatre]
+    "80a8851f-444c-4539-892b-ad2a49292aa9",  # [language instruction]
+}
 _UA = {"User-Agent": "sellos_discograficos/0.2", "Accept": "application/json"}
 _PAUSA = 1.1
 
@@ -68,8 +89,14 @@ def _conn() -> sqlite3.Connection:
 
 def _get(params: dict) -> dict:
     for intento in range(5):
-        resp = requests.get("https://musicbrainz.org/ws/2/release", params=params, headers=_UA, timeout=30)
-        if resp.status_code in (429, 503):
+        try:
+            resp = requests.get("https://musicbrainz.org/ws/2/release", params=params, headers=_UA, timeout=30)
+        except (requests.ConnectionError, requests.Timeout):
+            if intento == 4:
+                raise
+            time.sleep(5 * (intento + 1))
+            continue
+        if resp.status_code in (429, 500, 502, 503, 504):
             time.sleep(5 * (intento + 1))
             continue
         resp.raise_for_status()
@@ -84,6 +111,13 @@ def traer_artista(artist_id: int, mbid: str) -> int:
         while total is None or offset < total:
             data = _get({"artist": mbid, "inc": "labels release-groups", "limit": 100, "offset": offset, "fmt": "json"})
             total = data.get("release-count", 0)
+            if total > MAX_LANZAMIENTOS:
+                conn.execute(
+                    "INSERT OR REPLACE INTO artista VALUES (?,?,'omitido',?,?,?)",
+                    (artist_id, mbid, total, f"{total} ediciones (más de {MAX_LANZAMIENTOS})", int(time.time())),
+                )
+                conn.commit()
+                return 0
             releases = data.get("releases", [])
             for r in releases:
                 rg = r.get("release-group") or {}
@@ -124,17 +158,21 @@ def traer_artista(artist_id: int, mbid: str) -> int:
 def pendientes() -> list[tuple[int, str]]:
     """Artistas tuyos con MBID que faltan o están viejos (primero los que faltan)."""
     conn = _conn()
-    hechos = {r["artist_id"]: r["updated_at"] or 0 for r in conn.execute("SELECT artist_id, updated_at FROM artista")}
+    hechos = {
+        r["artist_id"]: (r["updated_at"] or 0, r["estado"])
+        for r in conn.execute("SELECT artist_id, updated_at, estado FROM artista")
+    }
     conn.close()
-    limite = time.time() - REFRESCO_DIAS * 86400
+    ahora = time.time()
     out = []
     for r in query("SELECT id, mbid FROM artists WHERE mbid IS NOT NULL AND mbid != ''"):
         mbid = r["mbid"].strip().split(";")[0].split(",")[0].strip()
-        if len(mbid) != 36:
+        if len(mbid) != 36 or mbid.lower() in ESPECIALES:
             continue
-        hecho = hechos.get(r["id"])
-        if hecho is None or hecho < limite:
-            out.append((hecho or 0, r["id"], mbid))
+        hecho, est = hechos.get(r["id"], (0, None))
+        dias = REINTENTO_DIAS if est == "error" else REFRESCO_DIAS
+        if est is None or hecho < ahora - dias * 86400:
+            out.append((hecho, r["id"], mbid))
     out.sort()
     return [(aid, mbid) for _, aid, mbid in out]
 
