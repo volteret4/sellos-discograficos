@@ -29,6 +29,7 @@ from pathlib import Path
 import requests
 
 from .db import query
+MB_WS = os.environ.get("MB_BASE_URL", "http://127.0.0.1:8800/ws/2")  # mb_proxy (~/gits/pollo/mb_proxy)
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "data"))
 DB = DATA_DIR / "discografias.db"
@@ -90,7 +91,7 @@ def _conn() -> sqlite3.Connection:
 def _get(params: dict) -> dict:
     for intento in range(5):
         try:
-            resp = requests.get("https://musicbrainz.org/ws/2/release", params=params, headers=_UA, timeout=30)
+            resp = requests.get(MB_WS + "/release", params=params, headers=_UA, timeout=30)
         except (requests.ConnectionError, requests.Timeout):
             if intento == 4:
                 raise
