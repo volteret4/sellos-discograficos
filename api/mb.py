@@ -91,7 +91,7 @@ def _conn() -> sqlite3.Connection:
 def _get(params: dict) -> dict:
     for intento in range(5):
         try:
-            resp = requests.get(MB_WS + "/release", params=params, headers=_UA, timeout=30)
+            resp = requests.get(MB_WS + "/release", params=params, headers=_UA, timeout=600)
         except (requests.ConnectionError, requests.Timeout):
             if intento == 4:
                 raise
