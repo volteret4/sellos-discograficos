@@ -5,6 +5,22 @@ como una red: qué artistas tuyos comparten sello, qué sellos nuevos buscar
 porque también los usan tus artistas y qué artistas nuevos buscar porque
 sacan en sellos que oyes.
 
+**[Instalación](#instalación)** · **[Uso](#uso)** · [Documentación](https://volteret4.github.io/docs/proyectos/sellos-discograficos/)
+
+## Instalación
+
+Necesitas Python 3, Node.js y la base `musica_local.sqlite` de music-fuzzy (o creada con `crear_musica_local.py` de [mapa_discos](https://github.com/volteret4/mapa_discos)).
+
+```bash
+git clone https://github.com/volteret4/sellos-discograficos.git && cd sellos-discograficos
+```
+
+Sigue con [Desarrollo local](#desarrollo-local) para probarlo en tu equipo. Para dejarlo en un servidor con Docker, lo más fácil es el [instalador de tumtumpa](https://github.com/volteret4/tumtumpa-web#instalación), donde es el módulo `sellos_discograficos`.
+
+## Uso
+
+Abre la web (puerto 8758 con tumtumpa) y entra en **Mis sellos**. Desde la ficha de un sello llegas a los que comparten artistas con él y a lo que te falta por buscar. La primera vez, pide las discografías desde **Sellos por buscar**: tarda alrededor de una hora.
+
 ## Vistas
 
 - **Mis sellos**: lista de tus sellos (por artistas tuyos, conexiones,
@@ -123,7 +139,7 @@ npm run dev
 `DISCOGS_TOKEN` / `LASTFM_API_KEY` se leen del entorno si ya los tienes
 exportados (ver `.env.example`).
 
-## Despliegue como submodule de tumtumpa
+## Instalación en un servidor con tumtumpa
 
 ```bash
 # En el servidor, dentro de ~/contenedores/tumtumpa
